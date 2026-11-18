@@ -1,0 +1,113 @@
+---
+- name: Hardening VPS - Journal, SSH OOM Protection, Swappiness, and Ergonomics
+  hosts: "{{ target | default('production') }}"
+  become: true
+
+  vars:
+    ssh_port: 22
+    ssh_service: "{{ 'ssh' if ansible_os_family == 'Debian' else 'sshd' }}"
+
+  tasks:
+    - name: 1. Pastikan direktori persistent journal ada
+      ansible.builtin.file:
+        path: /var/log/journal
+        state: directory
+        owner: root
+        group: systemd-journal
+        mode: "2755"
+
+    - name: 2. Konfigurasi journald (Persistent, Max 500MB, Retensi 1 bulan)
+      ansible.builtin.copy:
+        dest: /etc/systemd/journald.conf.d/size.conf
+        content: |
+          [Journal]
+          Storage=persistent
+          SystemMaxUse=500M
+          MaxRetentionSec=1month
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart journald
+
+    - name: 3. Konfigurasi SSH KeepAlive
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/02-keepalive.conf
+        content: |
+          ClientAliveInterval 60
+          ClientAliveCountMax 3
+        owner: root
+        group: root
+        mode: "0644"
+        validate: sshd -t -f %s
+      notify: Reload SSH
+
+    - name: 4. Buat direktori drop-in override SSH systemd
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ ssh_service }}.service.d"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: 5. Proteksi SSH dari OOM Killer (OOMScoreAdjust=-1000)
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ ssh_service }}.service.d/oom-protect.conf"
+        content: |
+          [Service]
+          OOMScoreAdjust=-1000
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Reload systemd daemon
+        - Restart SSH
+
+    - name: 6. Optimasi swappiness (vm.swappiness=10)
+      ansible.posix.sysctl:
+        name: vm.swappiness
+        value: "10"
+        state: present
+        reload: true
+
+    - name: 7. Pasang SRE toolkit (ncdu, jq, tmux, htop)
+      ansible.builtin.apt:
+        name:
+          - ncdu
+          - jq
+          - tmux
+          - htop
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: 8. Tambahkan alias Docker ergonomis di .bashrc
+      ansible.builtin.blockinfile:
+        path: "/home/{{ ansible_user }}/.bashrc"
+        marker: "# {mark} ANSIBLE MANAGED DOCKER ALIASES"
+        block: |
+          {% raw %}
+          alias dps='docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"'
+          alias dlogs='docker logs -f --tail 100'
+          alias dstats='docker stats --no-stream'
+          alias dprune='docker system prune -f'
+          {% endraw %}
+
+  handlers:
+    - name: Reload SSH
+      ansible.builtin.service:
+        name: "{{ ssh_service }}"
+        state: reloaded
+
+    - name: Restart SSH
+      ansible.builtin.service:
+        name: "{{ ssh_service }}"
+        state: restarted
+
+    - name: Reload systemd daemon
+      ansible.builtin.systemd:
+        daemon_reload: yes
+
+    - name: Restart journald
+      ansible.builtin.systemd:
+        name: systemd-journald
+        state: restarted

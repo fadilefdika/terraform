@@ -83,13 +83,31 @@
       community.general.timezone:
         name: Asia/Jakarta
 
-    - name: 1.2 Pasang kunci publik admin
+    - name: 1.2 Pastikan user admin ada dan masuk grup sudo
+      ansible.builtin.user:
+        name: "{{ ansible_user }}"
+        shell: /bin/bash
+        groups: sudo
+        append: true
+        state: present
+        create_home: true
+
+    - name: 1.3 Berikan akses sudo tanpa password ke user admin
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/{{ ansible_user }}"
+        content: "{{ ansible_user }} ALL=(ALL) NOPASSWD:ALL\n"
+        owner: root
+        group: root
+        mode: "0440"
+        validate: "visudo -cf %s"
+
+    - name: 1.4 Pasang kunci publik admin
       ansible.posix.authorized_key:
         user: "{{ ansible_user }}"
         key: "{{ lookup('file', admin_key_path + '.pub') }}"
         state: present
 
-    - name: 1.3 Tes login SSH hanya dengan kunci (jaring pengaman anti-lockout)
+    - name: 1.5 Tes login SSH hanya dengan kunci (jaring pengaman anti-lockout)
       ansible.builtin.command: >
         ssh -o BatchMode=yes
             -o PasswordAuthentication=no
@@ -103,7 +121,7 @@
       become: false
       changed_when: false
 
-    - name: 1.4 Hardening SSH (drop-in, dibaca lebih dulu dari file cloud-init)
+    - name: 1.6 Hardening SSH (drop-in, dibaca lebih dulu dari file cloud-init)
       ansible.builtin.copy:
         dest: /etc/ssh/sshd_config.d/01-hardening.conf
         content: |
@@ -111,19 +129,21 @@
           KbdInteractiveAuthentication no
           PermitRootLogin no
           MaxAuthTries 3
+          ClientAliveInterval 60
+          ClientAliveCountMax 3
         owner: root
         group: root
         mode: "0644"
         validate: sshd -t -f %s
       notify: Reload SSH
 
-    - name: 1.5 Baca konfigurasi SSH yang benar-benar berlaku (sekaligus menguji sintaks)
+    - name: 1.7 Baca konfigurasi SSH yang benar-benar berlaku (sekaligus menguji sintaks)
       ansible.builtin.command: sshd -T
       register: sshd_effective
       changed_when: false
       when: not ansible_check_mode
 
-    - name: 1.6 Pastikan hardening benar-benar aktif
+    - name: 1.8 Pastikan hardening benar-benar aktif
       ansible.builtin.assert:
         that:
           - "'passwordauthentication no' in sshd_effective.stdout"
@@ -132,17 +152,17 @@
         quiet: true
       when: not ansible_check_mode
 
-    - name: 1.7 Terapkan reload SSH sekarang, bukan di akhir play
+    - name: 1.9 Terapkan reload SSH sekarang, bukan di akhir play
       ansible.builtin.meta: flush_handlers
 
-    - name: 1.8 Cari repo Docker lama (selain docker.list milik kita)
+    - name: 1.10 Cari repo Docker lama (selain docker.list milik kita)
       ansible.builtin.find:
         paths: /etc/apt/sources.list.d
         patterns: "*docker*"
         excludes: ["docker.list"]
       register: old_docker_repos
 
-    - name: 1.9 Hapus repo Docker lama yang bikin konflik APT
+    - name: 1.11 Hapus repo Docker lama yang bikin konflik APT
       ansible.builtin.file:
         path: "{{ item.path }}"
         state: absent
@@ -150,7 +170,7 @@
       loop_control:
         label: "{{ item.path }}"
 
-    - name: 1.10 Install alat bantu, firewall, patch otomatis, dan restic
+    - name: 1.12 Install alat bantu, firewall, patch otomatis, dan restic
       ansible.builtin.apt:
         name:
           - ca-certificates
@@ -162,11 +182,14 @@
           - ufw
           - unattended-upgrades
           - restic
+          - ncdu
+          - jq
+          - tmux
         state: present
         update_cache: true
         cache_valid_time: 3600
 
-    - name: 1.11 Aktifkan patch keamanan otomatis (tanpa auto-reboot)
+    - name: 1.13 Aktifkan patch keamanan otomatis (tanpa auto-reboot)
       ansible.builtin.copy:
         dest: /etc/apt/apt.conf.d/20auto-upgrades
         content: |
@@ -176,7 +199,15 @@
         group: root
         mode: "0644"
 
-    - name: 1.12a Buat folder drop-in untuk journald
+    - name: 1.14a Pastikan direktori persistent journal ada
+      ansible.builtin.file:
+        path: /var/log/journal
+        state: directory
+        owner: root
+        group: systemd-journal
+        mode: "2755"
+
+    - name: 1.14b Buat folder drop-in untuk journald
       ansible.builtin.file:
         path: /etc/systemd/journald.conf.d
         state: directory
@@ -184,36 +215,78 @@
         group: root
         mode: "0755"
 
-    - name: 1.12 Batasi ukuran log sistem (journald) agar disk tidak penuh
+    - name: 1.14 Batasi ukuran dan retensi log sistem (journald persistent)
       ansible.builtin.copy:
         dest: /etc/systemd/journald.conf.d/size.conf
         content: |
           [Journal]
+          Storage=persistent
           SystemMaxUse=500M
+          MaxRetentionSec=1month
         owner: root
         group: root
         mode: "0644"
       notify: Restart journald
 
-    - name: 1.13 UFW - tolak semua yang masuk secara default
+    - name: 1.14c Buat direktori drop-in override untuk SSH systemd
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ ssh_service }}.service.d"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: 1.14d Proteksi SSH dari OOM Killer (OOMScoreAdjust=-1000)
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ ssh_service }}.service.d/oom-protect.conf"
+        content: |
+          [Service]
+          OOMScoreAdjust=-1000
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Reload systemd daemon
+        - Restart SSH
+
+    - name: 1.14e Optimasi swappiness (set ke 10 agar swap hanya dipakai saat darurat)
+      ansible.posix.sysctl:
+        name: vm.swappiness
+        value: "10"
+        state: present
+        reload: true
+
+    - name: 1.14f Tambahkan shortcut alias Docker yang ergonomis di .bashrc
+      ansible.builtin.blockinfile:
+        path: "/home/{{ ansible_user }}/.bashrc"
+        marker: "# {mark} ANSIBLE MANAGED DOCKER ALIASES"
+        block: |
+          {% raw %}
+          alias dps='docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"'
+          alias dlogs='docker logs -f --tail 100'
+          alias dstats='docker stats --no-stream'
+          alias dprune='docker system prune -f'
+          {% endraw %}
+
+    - name: 1.15 UFW - tolak semua yang masuk secara default
       community.general.ufw:
         default: deny
         direction: incoming
 
-    - name: 1.14 UFW - SSH dengan rate limiting
+    - name: 1.16 UFW - Izinkan SSH
       community.general.ufw:
-        rule: limit
+        rule: allow
         port: "{{ ssh_port }}"
         proto: tcp
 
-    - name: 1.15 UFW - izinkan HTTP dan HTTPS
+    - name: 1.17 UFW - izinkan HTTP dan HTTPS
       community.general.ufw:
         rule: allow
         port: "{{ item }}"
         proto: tcp
       loop: ["80", "443"]
 
-    - name: 1.16 Aktifkan UFW (rule SSH sudah ada sebelum enable)
+    - name: 1.18 Aktifkan UFW (rule SSH sudah ada sebelum enable)
       community.general.ufw:
         state: enabled
 
@@ -623,6 +696,15 @@
       ansible.builtin.service:
         name: "{{ ssh_service }}"
         state: reloaded
+
+    - name: Restart SSH
+      ansible.builtin.service:
+        name: "{{ ssh_service }}"
+        state: restarted
+
+    - name: Reload systemd daemon
+      ansible.builtin.systemd:
+        daemon_reload: yes
 
     - name: Restart journald
       ansible.builtin.systemd:
