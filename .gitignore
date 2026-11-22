@@ -27,7 +27,7 @@ terraform.rc
 AGENTS.md
 
 planning.md
-
+simulasi.md
 # Ansible Vault
 .vault_pass.txt
 ansible/secrets.yml

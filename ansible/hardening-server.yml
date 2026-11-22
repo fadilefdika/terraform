@@ -49,12 +49,13 @@
         group: root
         mode: "0755"
 
-    - name: 5. Proteksi SSH dari OOM Killer (OOMScoreAdjust=-1000)
+    - name: 5. Proteksi SSH dari OOM Killer (OOMScoreAdjust=-1000 & MemoryMin=32M)
       ansible.builtin.copy:
         dest: "/etc/systemd/system/{{ ssh_service }}.service.d/oom-protect.conf"
         content: |
           [Service]
           OOMScoreAdjust=-1000
+          MemoryMin=32M
         owner: root
         group: root
         mode: "0644"
