@@ -351,13 +351,14 @@
     # ------------------------------------------------------------------
     # 3. JARINGAN, PROXY, PORTAINER
     # ------------------------------------------------------------------
-    - name: 3.1 Buat tiga network terpisah
+    - name: 3.1 Buat empat network terpisah (Micro-segmentation)
       community.docker.docker_network:
         name: "{{ item }}"
       loop:
         - proxy-net
         - monitoring-net
         - management-net
+        - database-net
 
     - name: 3.2 Jalankan Portainer (localhost saja)
       community.docker.docker_container:
