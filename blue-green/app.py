@@ -6,9 +6,23 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 COLOR = os.environ.get("APP_COLOR", "BLUE")
 VERSION = os.environ.get("APP_VERSION", "v1.0.0")
 PORT = int(os.environ.get("APP_PORT", 80))
+SIMULATE_ERROR = os.environ.get("SIMULATE_ERROR", "false").lower() == "true"
 
 class SimpleAppHandler(BaseHTTPRequestHandler):
     def do_GET(self):
+        # 0. Simulasi bug fatal / HTTP 500 (untuk latihan Failure Injection)
+        if SIMULATE_ERROR:
+            self.send_response(500)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({
+                "status": "ERROR",
+                "served_by": COLOR,
+                "version": VERSION,
+                "message": "Simulated 500 Internal Server Error"
+            }).encode())
+            return
+
         # 1. Endpoint Healthcheck (untuk deploy.sh)
         if self.path == "/health":
             self.send_response(200)
