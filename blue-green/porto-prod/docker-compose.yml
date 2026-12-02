@@ -1,0 +1,41 @@
+services:
+  porto-router:
+    image: nginx:alpine
+    container_name: porto-router
+    restart: unless-stopped
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:rw
+    networks:
+      - proxy-net
+
+  porto-blue:
+    image: ${BLUE_IMAGE:-fadilefdika/portofolio:latest}
+    restart: unless-stopped
+    deploy:
+      replicas: 2
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    networks:
+      - proxy-net
+
+  porto-green:
+    image: ${GREEN_IMAGE:-fadilefdika/portofolio:latest}
+    profiles: ["green"]
+    restart: unless-stopped
+    deploy:
+      replicas: 2
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    networks:
+      - proxy-net
+
+networks:
+  proxy-net:
+    external: true
