@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# 🚀 Automated Blue-Green & Canary Switcher (Multi-Replica Portfolio)
+# 🚀 Automated Blue-Green & Canary Switcher (Multi-Replica Portofolio)
 # Penggunaan:
 #   ./deploy.sh          -> Otomatis switch Blue <-> Green (100%)
 #   ./deploy.sh green    -> Switch 100% ke GREEN
