@@ -33,7 +33,7 @@
     portainer_image: portainer/portainer-ce:latest
     npm_image: jc21/nginx-proxy-manager:latest
     node_exporter_image: prom/node-exporter:latest
-    cadvisor_image: gcr.io/cadvisor/cadvisor:v0.49.1
+    cadvisor_image: ghcr.io/google/cadvisor:v0.61.1
     blackbox_exporter_image: prom/blackbox-exporter:v0.25.0
     prometheus_image: prom/prometheus:latest
     alertmanager_image: prom/alertmanager:v0.27.0

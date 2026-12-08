@@ -1,0 +1,87 @@
+name: "Terraform Azure IaC CI"
+
+on:
+  pull_request:
+    paths:
+      - "modules/azure/**"
+      - "environments/azure-lab/**"
+      - ".github/workflows/terraform-azure-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # Wajib untuk meminta OIDC JWT dari GitHub
+  contents: read
+  pull-requests: write
+
+jobs:
+  validate-and-scan:
+    name: "Format, Validate & Security Scan"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.15.0"
+
+      - name: Terraform Format Check
+        run: |
+          terraform fmt -check -recursive modules/azure
+          terraform fmt -check -recursive environments/azure-lab
+
+      - name: Terraform Init (No Backend) & Validate Module
+        working-directory: modules/azure
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - name: Run Trivy IaC Security Scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: "config"
+          scan-ref: "modules/azure"
+          format: "table"
+          exit-code: "1"
+          severity: "CRITICAL,HIGH"
+
+  terraform-plan:
+    name: "Terraform Plan (OIDC)"
+    needs: validate-and-scan
+    if: ${{ vars.AZURE_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' }}
+    runs-on: ubuntu-latest
+
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Azure Login via OIDC (No Client Secret)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.15.0"
+
+      - name: Terraform Init (Remote Backend)
+        working-directory: environments/azure-lab
+        run: terraform init
+
+      - name: Terraform Plan
+        working-directory: environments/azure-lab
+        run: |
+          terraform plan -no-color \
+            -var="ssh_public_key=${{ vars.TF_VAR_SSH_PUBLIC_KEY }}" \
+            -var="allowed_ssh_cidr=${{ vars.TF_VAR_ALLOWED_SSH_CIDR || '192.0.2.1/32' }}"

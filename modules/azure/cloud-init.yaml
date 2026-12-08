@@ -1,0 +1,18 @@
+#cloud-config
+package_update: true
+package_upgrade: false
+
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - nginx
+  - docker.io
+  - docker-compose-v2
+
+runcmd:
+  - usermod -aG docker ${admin_username}
+  - systemctl enable --now docker
+  - systemctl enable --now nginx
+  - mkdir -p /opt/app
+  - chown -R ${admin_username}:${admin_username} /opt/app

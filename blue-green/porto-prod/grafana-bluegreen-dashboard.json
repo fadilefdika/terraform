@@ -58,11 +58,11 @@
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "targets": [
         {
-          "expr": "rate(container_network_receive_bytes_total{name=~\"porto.*\"}[1m])",
+          "expr": "rate(container_network_receive_bytes_total{name=~\"porto-prod-.*\"}[2m])",
           "legendFormat": "{{name}}"
         }
       ],
-      "fieldConfig": { "defaults": { "unit": "Bps" } }
+      "fieldConfig": { "defaults": { "unit": "Bps", "custom": { "spanNulls": true } } }
     },
     {
       "id": 4,
@@ -72,11 +72,11 @@
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "targets": [
         {
-          "expr": "rate(container_cpu_usage_seconds_total{name=~\"porto.*\"}[1m]) * 100",
+          "expr": "rate(container_cpu_usage_seconds_total{name=~\"porto.*\"}[2m]) * 100",
           "legendFormat": "{{name}}"
         }
       ],
-      "fieldConfig": { "defaults": { "unit": "percent" } }
+      "fieldConfig": { "defaults": { "unit": "percent", "custom": { "spanNulls": true } } }
     },
     {
       "id": 5,
