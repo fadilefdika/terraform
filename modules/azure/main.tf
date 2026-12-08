@@ -75,6 +75,7 @@ resource "azurerm_network_security_group" "prod" {
     destination_address_prefix = "*"
   }
 
+  #trivy:ignore:AZU-0047 Public HTTP (80) is intentionally open for web traffic via Nginx
   security_rule {
     name                       = "Allow-HTTP-Inbound"
     priority                   = 110
@@ -87,6 +88,7 @@ resource "azurerm_network_security_group" "prod" {
     destination_address_prefix = "*"
   }
 
+  #trivy:ignore:AZU-0047 Public HTTPS (443) is intentionally open for web traffic via Nginx
   security_rule {
     name                       = "Allow-HTTPS-Inbound"
     priority                   = 120
