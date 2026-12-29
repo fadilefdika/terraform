@@ -85,3 +85,7 @@ jobs:
           terraform plan -no-color \
             -var="ssh_public_key=${{ vars.TF_VAR_SSH_PUBLIC_KEY }}" \
             -var="allowed_ssh_cidr=${{ vars.TF_VAR_ALLOWED_SSH_CIDR || '192.0.2.1/32' }}"
+
+      - name: Terraform Apply
+        working-directory: environments/azure-lab
+   run: terraform apply -auto-approve     
