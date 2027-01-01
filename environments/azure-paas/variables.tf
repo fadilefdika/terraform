@@ -5,9 +5,9 @@ variable "resource_group_name" {
 }
 
 variable "location" {
-  description = "Azure region (pastikan mendukung Azure Container Apps, misal southeastasia)."
+  description = "Azure region (pastikan mendukung Azure Container Apps & diizinkan policy, misal indonesiacentral)."
   type        = string
-  default     = "southeastasia"
+  default     = "indonesiacentral"
 }
 
 variable "container_image" {

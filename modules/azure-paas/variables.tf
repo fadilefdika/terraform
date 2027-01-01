@@ -5,9 +5,9 @@ variable "resource_group_name" {
 }
 
 variable "location" {
-  description = "Azure region for all resources (e.g., southeastasia, eastus)."
+  description = "Azure region for all resources (e.g., indonesiacentral, eastasia)."
   type        = string
-  default     = "southeastasia"
+  default     = "indonesiacentral"
 }
 
 variable "storage_account_prefix" {
@@ -59,9 +59,9 @@ variable "max_replicas" {
 }
 
 variable "revision_mode" {
-  description = "ACA revision mode: Single or Multiple (Multiple enables Blue-Green/Canary traffic splitting)."
+  description = "ACA revision mode: Single or Multiple (use Single on Express environments like indonesiacentral)."
   type        = string
-  default     = "Multiple"
+  default     = "Single"
 }
 
 variable "tags" {
